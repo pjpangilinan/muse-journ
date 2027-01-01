@@ -14,6 +14,7 @@ func setupTestDB(t *testing.T) *sql.DB {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
+	t.Cleanup(func() { db.Close() })
 	if err := db.Migrate(); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

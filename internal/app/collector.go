@@ -46,18 +46,38 @@ func RunCollector(cfg *config.Config) error {
 
 	inserted := 0
 	for _, play := range plays {
-		if len(play.ArtistIDs) == 0 || len(play.ArtistNames) == 0 || len(play.ArtistPopularities) == 0 {
+		if len(play.ArtistIDs) == 0 || len(play.ArtistNames) == 0 {
 			log.Printf("skip play with no artists: %s at %s", play.TrackName, play.PlayedAt)
 			continue
 		}
-		artistID, err := db.UpsertArtist(&database.Artist{
-			SpotifyID:  play.ArtistIDs[0],
-			Name:       play.ArtistNames[0],
-			Genres:     joinGenres(play.ArtistGenres),
-			Popularity: play.ArtistPopularities[0],
-		})
-		if err != nil {
-			log.Printf("upsert artist: %v", err)
+
+		var artistDBIDs []int64
+		for i := range play.ArtistIDs {
+			var artistGenres []string
+			if i < len(play.ArtistGenres) {
+				artistGenres = play.ArtistGenres[i]
+			}
+			var followers, popularity int
+			if i < len(play.ArtistFollowers) {
+				followers = play.ArtistFollowers[i]
+			}
+			if i < len(play.ArtistPopularities) {
+				popularity = play.ArtistPopularities[i]
+			}
+			artistID, err := db.UpsertArtist(&database.Artist{
+				SpotifyID:  play.ArtistIDs[i],
+				Name:       play.ArtistNames[i],
+				Genres:     joinGenres(artistGenres),
+				Followers:  followers,
+				Popularity: popularity,
+			})
+			if err != nil {
+				log.Printf("upsert artist %s: %v", play.ArtistNames[i], err)
+				continue
+			}
+			artistDBIDs = append(artistDBIDs, artistID)
+		}
+		if len(artistDBIDs) == 0 {
 			continue
 		}
 
@@ -89,16 +109,19 @@ func RunCollector(cfg *config.Config) error {
 			continue
 		}
 
-		if err := db.InsertTrackArtist(trackID, artistID); err != nil {
-			log.Printf("link track-artist: %v", err)
-		}
-		if err := db.InsertAlbumArtist(albumID, artistID); err != nil {
-			log.Printf("link album-artist: %v", err)
+		for _, artistID := range artistDBIDs {
+			if err := db.InsertTrackArtist(trackID, artistID); err != nil {
+				log.Printf("link track-artist: %v", err)
+			}
+			if err := db.InsertAlbumArtist(albumID, artistID); err != nil {
+				log.Printf("link album-artist: %v", err)
+			}
 		}
 
 		_, err = db.InsertPlayEvent(&database.PlayEvent{
 			TrackID:  trackID,
 			PlayedAt: play.PlayedAt,
+			Context:  play.Context,
 			Source:   "collector",
 		})
 		if err != nil {

@@ -33,7 +33,8 @@ func (db *DB) UpsertTrack(t *Track) (int64, error) {
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(spotify_id) DO UPDATE SET
 			name=excluded.name, duration_ms=excluded.duration_ms,
-			explicit=excluded.explicit, popularity=excluded.popularity,
+			explicit=excluded.explicit, disc_number=excluded.disc_number,
+			track_number=excluded.track_number, popularity=excluded.popularity,
 			preview_url=excluded.preview_url, album_id=excluded.album_id
 		RETURNING id`,
 		t.SpotifyID, t.Name, t.DurationMS, t.Explicit, t.DiscNumber,
@@ -92,10 +93,16 @@ func (db *DB) GetRecentPlaysRange(limit, offset int, from, to string) ([]PlayEve
 		args = append(args, to+"T24:00:00Z")
 	}
 
-	query += ` GROUP BY pe.id ORDER BY pe.played_at DESC LIMIT ?`
-	args = append(args, limit)
-	if offset > 0 {
-		query += " OFFSET ?"
+	query += ` GROUP BY pe.id ORDER BY pe.played_at DESC`
+	if limit > 0 {
+		query += " LIMIT ?"
+		args = append(args, limit)
+		if offset > 0 {
+			query += " OFFSET ?"
+			args = append(args, offset)
+		}
+	} else if offset > 0 {
+		query += " LIMIT -1 OFFSET ?"
 		args = append(args, offset)
 	}
 

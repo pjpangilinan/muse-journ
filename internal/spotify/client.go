@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -34,14 +35,56 @@ func (c *Client) SetToken(token string) {
 func (c *Client) GetRecentlyPlayed(after string) (*RecentlyPlayedResponse, error) {
 	u := fmt.Sprintf("%s/me/player/recently-played?limit=50", baseURL)
 	if after != "" {
-		u += "&after=" + after
+		u += "&after=" + url.QueryEscape(after)
 	}
 
+	var result RecentlyPlayedResponse
+	if err := c.getJSON(u, "decode recently played", &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// GetArtists fetches full artist objects (including genres, followers, and popularity)
+// in batches of up to 50 IDs via Spotify's GET /artists endpoint.
+func (c *Client) GetArtists(ids []string) ([]Artist, error) {
+	seen := make(map[string]struct{}, len(ids))
+	unique := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; !ok {
+			seen[id] = struct{}{}
+			unique = append(unique, id)
+		}
+	}
+	if len(unique) == 0 {
+		return nil, nil
+	}
+
+	var all []Artist
+	for start := 0; start < len(unique); start += 50 {
+		end := start + 50
+		if end > len(unique) {
+			end = len(unique)
+		}
+		u := fmt.Sprintf("%s/artists?ids=%s", baseURL, url.QueryEscape(strings.Join(unique[start:end], ",")))
+		var resp ArtistsResponse
+		if err := c.getJSON(u, "decode artists", &resp); err != nil {
+			return nil, err
+		}
+		all = append(all, resp.Artists...)
+	}
+	return all, nil
+}
+
+func (c *Client) getJSON(targetURL, decodeLabel string, dst any) error {
 	var lastErr error
 	for i := 0; i < 3; i++ {
-		resp, err := c.get(u)
+		resp, err := c.get(targetURL)
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		if resp.StatusCode == http.StatusTooManyRequests {
@@ -58,23 +101,22 @@ func (c *Client) GetRecentlyPlayed(after string) (*RecentlyPlayedResponse, error
 
 		if resp.StatusCode == http.StatusUnauthorized {
 			resp.Body.Close()
-			return nil, ErrUnauthorized
+			return ErrUnauthorized
 		}
 		if resp.StatusCode != http.StatusOK {
 			err := c.parseError(resp)
 			resp.Body.Close()
-			return nil, err
+			return err
 		}
 
-		var result RecentlyPlayedResponse
-		if err := decodeJSON(resp.Body, &result); err != nil {
+		if err := decodeJSON(resp.Body, dst); err != nil {
 			resp.Body.Close()
-			return nil, fmt.Errorf("decode recently played: %w", err)
+			return fmt.Errorf("%s: %w", decodeLabel, err)
 		}
 		resp.Body.Close()
-		return &result, nil
+		return nil
 	}
-	return nil, lastErr
+	return lastErr
 }
 
 func (c *Client) get(url string) (*http.Response, error) {

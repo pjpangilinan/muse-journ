@@ -49,7 +49,8 @@ func TestNormalize(t *testing.T) {
 				ReleaseDate: "2024-01-01",
 			},
 			Artists: []Artist{
-				{ID: "artist123", Name: "Test Artist", Popularity: 80},
+				{ID: "artist123", Name: "Test Artist", Genres: []string{"indie pop"}, Popularity: 80},
+				{ID: "artist456", Name: "Feat Artist", Genres: []string{"synthpop"}, Popularity: 70},
 			},
 		},
 		PlayedAt: "2024-03-15T14:30:00Z",
@@ -62,7 +63,10 @@ func TestNormalize(t *testing.T) {
 	if play.PlayedAt != "2024-03-15T14:30:00Z" {
 		t.Fatalf("wrong played_at: %s", play.PlayedAt)
 	}
-	if len(play.ArtistIDs) != 1 || play.ArtistIDs[0] != "artist123" {
+	if len(play.ArtistIDs) != 2 || play.ArtistIDs[0] != "artist123" || play.ArtistIDs[1] != "artist456" {
 		t.Fatalf("wrong artist ids: %v", play.ArtistIDs)
+	}
+	if len(play.ArtistGenres) != 2 || play.ArtistGenres[0][0] != "indie pop" || play.ArtistGenres[1][0] != "synthpop" {
+		t.Fatalf("wrong per-artist genres: %v", play.ArtistGenres)
 	}
 }

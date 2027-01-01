@@ -2,6 +2,7 @@ package spotify
 
 import (
 	"fmt"
+	"log"
 	"sync"
 	"time"
 )
@@ -55,8 +56,36 @@ func (c *Collector) Collect(after string) ([]NormalizedPlay, error) {
 		return nil, fmt.Errorf("get recently played: %w", err)
 	}
 
+	var artistIDs []string
+	for _, item := range resp.Items {
+		for _, a := range item.Track.Artists {
+			if a.ID != "" {
+				artistIDs = append(artistIDs, a.ID)
+			}
+		}
+	}
+
+	artistMap := make(map[string]Artist)
+	if len(artistIDs) > 0 {
+		fullArtists, err := c.client.GetArtists(artistIDs)
+		if err != nil {
+			log.Printf("spotify: enrich artists: %v", err)
+		} else {
+			for _, a := range fullArtists {
+				artistMap[a.ID] = a
+			}
+		}
+	}
+
 	var plays []NormalizedPlay
 	for _, item := range resp.Items {
+		for i, a := range item.Track.Artists {
+			if full, ok := artistMap[a.ID]; ok {
+				item.Track.Artists[i].Genres = full.Genres
+				item.Track.Artists[i].Followers = full.Followers
+				item.Track.Artists[i].Popularity = full.Popularity
+			}
+		}
 		play := c.normalize(item)
 		plays = append(plays, play)
 	}
@@ -70,16 +99,13 @@ func (c *Collector) normalize(item PlayHistoryItem) NormalizedPlay {
 
 	var artistNames []string
 	var artistIDs []string
-	for _, a := range track.Artists {
-		artistNames = append(artistNames, a.Name)
-		artistIDs = append(artistIDs, a.ID)
-	}
-
-	var genres []string
+	var genres [][]string
 	var followers []int
 	var popularities []int
 	for _, a := range track.Artists {
-		genres = append(genres, a.Genres...)
+		artistNames = append(artistNames, a.Name)
+		artistIDs = append(artistIDs, a.ID)
+		genres = append(genres, a.Genres)
 		followers = append(followers, a.Followers.Total)
 		popularities = append(popularities, a.Popularity)
 	}

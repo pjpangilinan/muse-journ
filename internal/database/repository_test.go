@@ -306,6 +306,15 @@ func TestMultiplePlaysAndPagination(t *testing.T) {
 	if len(plays) != 15 {
 		t.Fatalf("expected 15 plays, got %d", len(plays))
 	}
+
+	// Limit <= 0 should return all plays without SQL LIMIT
+	allPlays, err := db.GetRecentPlaysRange(0, 0, "", "")
+	if err != nil {
+		t.Fatalf("get unlimited: %v", err)
+	}
+	if len(allPlays) != 15 {
+		t.Fatalf("expected 15 plays with limit 0, got %d", len(allPlays))
+	}
 }
 
 func TestEmptyDB(t *testing.T) {

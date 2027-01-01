@@ -26,6 +26,10 @@ type RecentlyPlayedResponse struct {
 	Total int `json:"total"`
 }
 
+type ArtistsResponse struct {
+	Artists []Artist `json:"artists"`
+}
+
 type PlayHistoryItem struct {
 	Track    Track    `json:"track"`
 	PlayedAt string   `json:"played_at"`
@@ -92,7 +96,7 @@ type NormalizedPlay struct {
 	CoverURL           string
 	ArtistIDs          []string
 	ArtistNames        []string
-	ArtistGenres       []string
+	ArtistGenres       [][]string
 	ArtistFollowers    []int
 	ArtistPopularities []int
 	PlayedAt           string
